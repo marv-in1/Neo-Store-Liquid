@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -134,6 +135,7 @@ private fun ProductPreviewOverlay(
                 .navigationBarsPadding()
                 .padding(horizontal = LiquidGlassDefaults.HorizontalMargin)
                 .padding(bottom = LiquidGlassDefaults.BottomMargin)
+                .heightIn(min = 360.dp)
                 .offset { IntOffset(0, sheetOffset.roundToInt()) }
                 .draggable(
                     orientation = Orientation.Vertical,
@@ -213,7 +215,7 @@ private fun ProductPreviewOverlay(
                         modifier = Modifier.padding(top = 16.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4,
+                        maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
