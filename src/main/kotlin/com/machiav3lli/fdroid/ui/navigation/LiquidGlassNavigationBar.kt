@@ -2,8 +2,6 @@ package com.machiav3lli.fdroid.ui.navigation
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,23 +24,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,15 +39,14 @@ import com.skydoves.cloudy.cloudy
 import com.skydoves.cloudy.rememberSky
 import com.skydoves.cloudy.sky
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.delay
 
 internal object LiquidGlassNavigationDefaults {
     val HorizontalMargin = 16.dp
     val BottomMargin = 12.dp
+    val BarHeight = 56.dp
     const val BlurRadius = 24
     const val FallbackAlpha = 0.80f
     const val BlurredTintAlpha = 0.58f
-    const val ScrollAlpha = 0.28f
 }
 
 /**
@@ -80,43 +67,11 @@ internal fun LiquidGlassNavigationScaffold(
     val sky = rememberSky()
     val blurEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val shouldCaptureBackdrop = blurEnabled && !hideNavigation
-    var scrollEvents by remember { mutableIntStateOf(0) }
-    var isScrolling by remember { mutableStateOf(false) }
-
-    val scrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (available.x != 0f || available.y != 0f) {
-                    isScrolling = true
-                    scrollEvents += 1
-                }
-                // Never consume scroll events: paging and lists keep their original behavior.
-                return Offset.Zero
-            }
-        }
-    }
-
-    LaunchedEffect(scrollEvents) {
-        if (scrollEvents > 0) {
-            delay(140)
-            isScrolling = false
-        }
-    }
-
-    val navigationAlpha by animateFloatAsState(
-        targetValue = if (isScrolling) LiquidGlassNavigationDefaults.ScrollAlpha else 1f,
-        animationSpec = tween(durationMillis = 120),
-        label = "liquidGlassNavigationAlpha",
-    )
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(scrollConnection)
                 .then(if (shouldCaptureBackdrop) Modifier.sky(sky) else Modifier)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
@@ -131,9 +86,7 @@ internal fun LiquidGlassNavigationScaffold(
                 itemColors = itemColors,
                 sky = sky,
                 blurEnabled = blurEnabled,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .alpha(navigationAlpha),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -158,6 +111,7 @@ private fun LiquidGlassNavigationBar(
             .navigationBarsPadding()
             .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
             .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
+            .height(LiquidGlassNavigationDefaults.BarHeight)
             .clip(shape)
             .liquidGlassBackground(
                 sky = sky,
@@ -177,8 +131,7 @@ private fun LiquidGlassNavigationBar(
                     ),
                 ),
                 shape = shape,
-            )
-            .padding(vertical = 4.dp),
+            ),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
@@ -189,19 +142,17 @@ private fun LiquidGlassNavigationBar(
             NavigationBarItem(
                 selected = selected,
                 onClick = { onItemClick(index) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .height(LiquidGlassNavigationDefaults.BarHeight)
+                    .weight(1f),
                 icon = {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = stringResource(id = item.title),
                     )
                 },
-                label = {
-                    NeoNavigationItemLabel(
-                        item = item,
-                        selected = selected,
-                    )
-                },
+                // The floating bottom bar is intentionally icon-only. Rail labels stay unchanged.
+                label = null,
                 colors = itemColors,
             )
         }
