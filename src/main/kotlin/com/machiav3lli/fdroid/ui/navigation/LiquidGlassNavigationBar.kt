@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,14 +31,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.machiav3lli.fdroid.data.content.Preferences
 import com.machiav3lli.fdroid.ui.components.WideSearchField
@@ -46,6 +57,9 @@ import com.skydoves.cloudy.cloudy
 import com.skydoves.cloudy.rememberSky
 import com.skydoves.cloudy.sky
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal object LiquidGlassNavigationDefaults {
     val HorizontalMargin = 16.dp
@@ -80,6 +94,48 @@ internal fun LiquidGlassNavigationScaffold(
     val searchEnabled = onSearchModeChange != null && onSearchSubmit != null
     val queryState = rememberTextFieldState()
     val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var isScrolling by remember { mutableStateOf(false) }
+
+    val scrollConnection = remember {
+        object : NestedScrollConnection {
+            private var resetJob: Job? = null
+
+            private fun onScrollActivity() {
+                isScrolling = true
+                resetJob?.cancel()
+                resetJob = scope.launch {
+                    delay(120)
+                    isScrolling = false
+                    // Refresh once after motion, not once per scroll frame.
+                    sky.invalidate()
+                }
+            }
+
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.x != 0f || available.y != 0f) onScrollActivity()
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                onScrollActivity()
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity {
+                onScrollActivity()
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val blurActive = blurEnabled && !isScrolling
 
     val closeSearch = {
         focusManager.clearFocus()
@@ -95,7 +151,11 @@ internal fun LiquidGlassNavigationScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (shouldCaptureBackdrop) Modifier.sky(sky) else Modifier)
+                .then(
+                    if (shouldCaptureBackdrop) {
+                        Modifier.nestedScroll(scrollConnection).sky(sky)
+                    } else Modifier
+                )
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
             content()
@@ -106,7 +166,7 @@ internal fun LiquidGlassNavigationScaffold(
                 LiquidGlassSearchBar(
                     queryState = queryState,
                     sky = sky,
-                    blurEnabled = blurEnabled,
+                    blurEnabled = blurActive,
                     onClose = closeSearch,
                     onSubmit = { query ->
                         closeSearch()
@@ -121,7 +181,7 @@ internal fun LiquidGlassNavigationScaffold(
                     onItemClick = onItemClick,
                     itemColors = itemColors,
                     sky = sky,
-                    blurEnabled = blurEnabled,
+                    blurEnabled = blurActive,
                     onSearchClick = if (searchEnabled) {
                         { onSearchModeChange.invoke(true) }
                     } else null,
@@ -215,7 +275,7 @@ private fun LiquidGlassSearchBar(
             .navigationBarsPadding()
             .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
             .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
-            .height(LiquidGlassNavigationDefaults.BarHeight)
+            .heightIn(min = LiquidGlassNavigationDefaults.BarHeight)
             .liquidGlassContainer(
                 sky = sky,
                 shape = shape,
@@ -284,8 +344,14 @@ private fun Modifier.liquidGlassBackground(
         cpuBlurEnabled = false,
     )
 } else {
+    // Keep the same tint while a scroll temporarily pauses GPU backdrop blur.
+    val fallbackAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        LiquidGlassNavigationDefaults.BlurredTintAlpha
+    } else {
+        LiquidGlassNavigationDefaults.FallbackAlpha
+    }
     this.background(
-        color = surfaceContainer.copy(alpha = LiquidGlassNavigationDefaults.FallbackAlpha),
+        color = surfaceContainer.copy(alpha = fallbackAlpha),
         shape = shape,
     )
 }

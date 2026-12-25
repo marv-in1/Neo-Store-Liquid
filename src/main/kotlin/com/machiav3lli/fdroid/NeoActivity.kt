@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import com.machiav3lli.fdroid.data.content.Preferences
 import com.machiav3lli.fdroid.data.repository.DownloadedRepository
@@ -36,6 +37,7 @@ import com.machiav3lli.fdroid.data.repository.InstallsRepository
 import com.machiav3lli.fdroid.data.repository.PrivacyRepository
 import com.machiav3lli.fdroid.data.repository.ProductsRepository
 import com.machiav3lli.fdroid.data.repository.RepositoriesRepository
+import com.machiav3lli.fdroid.ui.components.appsheet.ProductPreviewSheet
 import com.machiav3lli.fdroid.ui.compose.theme.AppTheme
 import com.machiav3lli.fdroid.ui.navigation.AppNavDisplay
 import com.machiav3lli.fdroid.ui.navigation.NavItem
@@ -55,6 +57,7 @@ import com.machiav3lli.fdroid.viewmodels.InstalledVM
 import com.machiav3lli.fdroid.viewmodels.LatestVM
 import com.machiav3lli.fdroid.viewmodels.MainVM
 import com.machiav3lli.fdroid.viewmodels.PrefsVM
+import com.machiav3lli.fdroid.viewmodels.ProductPreviewVM
 import com.machiav3lli.fdroid.viewmodels.RepoPageVM
 import com.machiav3lli.fdroid.viewmodels.SearchVM
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +93,7 @@ class NeoActivity : AppCompatActivity() {
     private var currentTheme by Delegates.notNull<Int>()
     private val mainViewModel: MainVM by viewModel()
     private val prefsViewModel: PrefsVM by viewModel()
+    private val productPreviewViewModel: ProductPreviewVM by viewModel()
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,6 +103,7 @@ class NeoActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
+            val productPreview by productPreviewViewModel.preview.collectAsStateWithLifecycle()
             var startRoute by remember { mutableStateOf<NavRoute?>(null) }
 
             DisposableEffect(Preferences[Preferences.Key.AppTheme]) {
@@ -164,6 +169,15 @@ class NeoActivity : AppCompatActivity() {
                         }
                     }
                 }
+
+                ProductPreviewSheet(
+                    preview = productPreview,
+                    onDismiss = productPreviewViewModel::dismiss,
+                    onOpen = { packageName ->
+                        productPreviewViewModel.dismiss()
+                        openProduct(packageName)
+                    },
+                )
             }
         }
     }
@@ -294,7 +308,7 @@ class NeoActivity : AppCompatActivity() {
                     val packageName = intent.packageNameFromURI
                     runBlocking(Dispatchers.IO) {
                         if (!packageName.isNullOrEmpty() && mainViewModel.productExist(packageName))
-                            navigateProduct(packageName)
+                            openProduct(packageName)
                         else showSearchPage(packageName ?: "")
                     }
                 }
@@ -303,7 +317,7 @@ class NeoActivity : AppCompatActivity() {
             Intent.ACTION_SHOW_APP_INFO           -> {
                 intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME)
                     ?.takeIf { it.isNotBlank() }
-                    ?.let { navigateProduct(it) }
+                    ?.let { openProduct(it) }
             }
 
             Intent.ACTION_APPLICATION_PREFERENCES -> {
@@ -331,6 +345,11 @@ class NeoActivity : AppCompatActivity() {
     }
 
     internal fun navigateProduct(packageName: String) {
+        productPreviewViewModel.show(packageName)
+    }
+
+    internal fun openProduct(packageName: String) {
+        productPreviewViewModel.dismiss()
         if (!navStack.any { it is NavRoute.Main }) {
             navStack.navigateUnique(NavRoute.Main(Preferences.DefaultTab.Installed.index))
         }
@@ -392,5 +411,6 @@ val viewModelsModule = module {
     viewModelOf(::InstalledVM)
     viewModelOf(::PrefsVM)
     viewModelOf(::AppPageVM)
+    viewModelOf(::ProductPreviewVM)
     viewModelOf(::RepoPageVM)
 }
