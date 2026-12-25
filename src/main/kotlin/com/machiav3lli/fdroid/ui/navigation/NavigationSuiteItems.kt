@@ -26,6 +26,9 @@ fun NeoNavigationSuiteScaffold(
     selectedPage: State<Int>,
     onItemClick: (Int) -> Unit,
     hideNavigation: Boolean = false,
+    searchActive: Boolean = false,
+    onSearchModeChange: ((Boolean) -> Unit)? = null,
+    onSearchSubmit: ((String) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -72,6 +75,9 @@ fun NeoNavigationSuiteScaffold(
             onItemClick = navigate,
             hideNavigation = hideNavigation,
             itemColors = itemColors.navigationBarItemColors,
+            searchActive = searchActive,
+            onSearchModeChange = onSearchModeChange,
+            onSearchSubmit = onSearchSubmit,
             content = content,
         )
     } else {

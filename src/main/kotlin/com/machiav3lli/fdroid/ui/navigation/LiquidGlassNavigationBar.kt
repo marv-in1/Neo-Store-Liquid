@@ -1,6 +1,7 @@
 package com.machiav3lli.fdroid.ui.navigation
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,11 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemColors
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -30,10 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.machiav3lli.fdroid.data.content.Preferences
+import com.machiav3lli.fdroid.ui.components.WideSearchField
 import com.skydoves.cloudy.Sky
 import com.skydoves.cloudy.cloudy
 import com.skydoves.cloudy.rememberSky
@@ -62,11 +69,27 @@ internal fun LiquidGlassNavigationScaffold(
     onItemClick: (Int) -> Unit,
     hideNavigation: Boolean,
     itemColors: NavigationBarItemColors,
+    searchActive: Boolean = false,
+    onSearchModeChange: ((Boolean) -> Unit)? = null,
+    onSearchSubmit: ((String) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val sky = rememberSky()
     val blurEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val shouldCaptureBackdrop = blurEnabled && !hideNavigation
+    val searchEnabled = onSearchModeChange != null && onSearchSubmit != null
+    val queryState = rememberTextFieldState()
+    val focusManager = LocalFocusManager.current
+
+    val closeSearch = {
+        focusManager.clearFocus()
+        queryState.clearText()
+        if (onSearchModeChange != null) onSearchModeChange.invoke(false)
+    }
+
+    BackHandler(enabled = searchActive && searchEnabled && !hideNavigation) {
+        closeSearch()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -79,15 +102,32 @@ internal fun LiquidGlassNavigationScaffold(
         }
 
         if (!hideNavigation) {
-            LiquidGlassNavigationBar(
-                pages = pages,
-                selectedPage = selectedPage,
-                onItemClick = onItemClick,
-                itemColors = itemColors,
-                sky = sky,
-                blurEnabled = blurEnabled,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            if (searchActive && searchEnabled) {
+                LiquidGlassSearchBar(
+                    queryState = queryState,
+                    sky = sky,
+                    blurEnabled = blurEnabled,
+                    onClose = closeSearch,
+                    onSubmit = { query ->
+                        closeSearch()
+                        onSearchSubmit.invoke(query)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                LiquidGlassNavigationBar(
+                    pages = pages,
+                    selectedPage = selectedPage,
+                    onItemClick = onItemClick,
+                    itemColors = itemColors,
+                    sky = sky,
+                    blurEnabled = blurEnabled,
+                    onSearchClick = if (searchEnabled) {
+                        { onSearchModeChange.invoke(true) }
+                    } else null,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
     }
 }
@@ -100,10 +140,15 @@ private fun LiquidGlassNavigationBar(
     itemColors: NavigationBarItemColors,
     sky: Sky,
     blurEnabled: Boolean,
+    onSearchClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(50)
     val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val items = buildList<NavItem> {
+        addAll(pages)
+        if (onSearchClick != null) add(NavItem.Search)
+    }
 
     NavigationBar(
         modifier = modifier
@@ -112,36 +157,29 @@ private fun LiquidGlassNavigationBar(
             .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
             .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
             .height(LiquidGlassNavigationDefaults.BarHeight)
-            .clip(shape)
-            .liquidGlassBackground(
+            .liquidGlassContainer(
                 sky = sky,
                 shape = shape,
                 blurEnabled = blurEnabled,
                 surfaceContainer = surfaceContainer,
-            )
-            .border(
-                BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.42f),
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.16f),
-                        ),
-                    ),
-                ),
-                shape = shape,
             ),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets(0, 0, 0, 0),
     ) {
-        pages.forEachIndexed { index, item ->
-            val selected = index == selectedPage.value
+        items.forEachIndexed { index, item ->
+            val isSearch = onSearchClick != null && index == pages.size
+            val selected = !isSearch && index == selectedPage.value
             NavigationBarItem(
                 selected = selected,
-                onClick = { onItemClick(index) },
+                onClick = {
+                    if (index == pages.size && onSearchClick != null) {
+                        onSearchClick.invoke()
+                    } else {
+                        onItemClick(index)
+                    }
+                },
                 modifier = Modifier
                     .height(LiquidGlassNavigationDefaults.BarHeight)
                     .weight(1f),
@@ -158,6 +196,76 @@ private fun LiquidGlassNavigationBar(
         }
     }
 }
+
+@Composable
+private fun LiquidGlassSearchBar(
+    queryState: TextFieldState,
+    sky: Sky,
+    blurEnabled: Boolean,
+    onClose: () -> Unit,
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(50)
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
+            .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
+            .height(LiquidGlassNavigationDefaults.BarHeight)
+            .liquidGlassContainer(
+                sky = sky,
+                shape = shape,
+                blurEnabled = blurEnabled,
+                surfaceContainer = surfaceContainer,
+            ),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shape = shape,
+    ) {
+        WideSearchField(
+            queryState = queryState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            showCloseButton = true,
+            onClose = onClose,
+            onDone = { onSubmit(queryState.text.toString()) },
+        )
+    }
+}
+
+@Composable
+private fun Modifier.liquidGlassContainer(
+    sky: Sky,
+    shape: RoundedCornerShape,
+    blurEnabled: Boolean,
+    surfaceContainer: Color,
+): Modifier = this
+    .clip(shape)
+    .liquidGlassBackground(
+        sky = sky,
+        shape = shape,
+        blurEnabled = blurEnabled,
+        surfaceContainer = surfaceContainer,
+    )
+    .border(
+        BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.42f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.16f),
+                ),
+            ),
+        ),
+        shape = shape,
+    )
 
 @Composable
 private fun Modifier.liquidGlassBackground(

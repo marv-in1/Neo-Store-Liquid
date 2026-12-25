@@ -103,6 +103,7 @@ fun MainPage(
     val updatesDownloads by viewModel.combinedUpdatesList.collectAsStateWithLifecycle()
     val (updates, activeDownloads) = updatesDownloads.partitionTypes()
     var updaterExpanded by rememberSaveable { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
 
     val openDialog = remember { mutableStateOf(false) }
     val dialogKey: MutableState<DialogKey?> = remember { mutableStateOf(null) }
@@ -131,6 +132,11 @@ fun MainPage(
             scope.launch {
                 pagerState.animateScrollToPage(index)
             }
+        },
+        searchActive = searchActive,
+        onSearchModeChange = { searchActive = it },
+        onSearchSubmit = { query ->
+            mActivity.showSearchPage(query)
         }
     ) {
         Scaffold(
@@ -146,6 +152,7 @@ fun MainPage(
                             icon = Phosphor.MagnifyingGlass,
                             description = stringResource(id = R.string.search)
                         ) {
+                            searchActive = false
                             mActivity.showSearchPage()
                         }
                         TooltipBox(
