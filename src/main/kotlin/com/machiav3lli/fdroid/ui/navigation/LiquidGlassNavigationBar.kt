@@ -7,9 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,9 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -51,24 +47,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.machiav3lli.fdroid.data.content.Preferences
+import com.machiav3lli.fdroid.ui.components.LiquidGlassDefaults
+import com.machiav3lli.fdroid.ui.components.LocalLiquidGlassSky
 import com.machiav3lli.fdroid.ui.components.WideSearchField
+import com.machiav3lli.fdroid.ui.components.liquidGlassContainer
 import com.skydoves.cloudy.Sky
-import com.skydoves.cloudy.cloudy
 import com.skydoves.cloudy.rememberSky
 import com.skydoves.cloudy.sky
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-internal object LiquidGlassNavigationDefaults {
-    val HorizontalMargin = 16.dp
-    val BottomMargin = 12.dp
-    val BarHeight = 56.dp
-    const val BlurRadius = 24
-    const val FallbackAlpha = 0.80f
-    const val BlurredTintAlpha = 0.58f
-}
 
 /**
  * Full-size content with a floating bottom navigation bar layered on top of it.
@@ -88,9 +77,12 @@ internal fun LiquidGlassNavigationScaffold(
     onSearchSubmit: ((String) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val sky = rememberSky()
+    val localSky = rememberSky()
+    val providedSky = LocalLiquidGlassSky.current
+    val sky = providedSky ?: localSky
     val blurEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val shouldCaptureBackdrop = blurEnabled && !hideNavigation
+    val shouldTrackScroll = blurEnabled && !hideNavigation
+    val shouldCaptureBackdrop = shouldTrackScroll && providedSky == null
     val searchEnabled = onSearchModeChange != null && onSearchSubmit != null
     val queryState = rememberTextFieldState()
     val focusManager = LocalFocusManager.current
@@ -152,8 +144,10 @@ internal fun LiquidGlassNavigationScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (shouldCaptureBackdrop) {
-                        Modifier.nestedScroll(scrollConnection).sky(sky)
+                    if (shouldTrackScroll) {
+                        Modifier.nestedScroll(scrollConnection).then(
+                            if (shouldCaptureBackdrop) Modifier.sky(sky) else Modifier
+                        )
                     } else Modifier
                 )
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
@@ -214,9 +208,9 @@ private fun LiquidGlassNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
-            .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
-            .height(LiquidGlassNavigationDefaults.BarHeight)
+            .padding(horizontal = LiquidGlassDefaults.HorizontalMargin)
+            .padding(bottom = LiquidGlassDefaults.BottomMargin)
+            .height(LiquidGlassDefaults.BarHeight)
             .liquidGlassContainer(
                 sky = sky,
                 shape = shape,
@@ -241,7 +235,7 @@ private fun LiquidGlassNavigationBar(
                     }
                 },
                 modifier = Modifier
-                    .height(LiquidGlassNavigationDefaults.BarHeight)
+                    .height(LiquidGlassDefaults.BarHeight)
                     .weight(1f),
                 icon = {
                     Icon(
@@ -273,9 +267,9 @@ private fun LiquidGlassSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = LiquidGlassNavigationDefaults.HorizontalMargin)
-            .padding(bottom = LiquidGlassNavigationDefaults.BottomMargin)
-            .heightIn(min = LiquidGlassNavigationDefaults.BarHeight)
+            .padding(horizontal = LiquidGlassDefaults.HorizontalMargin)
+            .padding(bottom = LiquidGlassDefaults.BottomMargin)
+            .heightIn(min = LiquidGlassDefaults.BarHeight)
             .liquidGlassContainer(
                 sky = sky,
                 shape = shape,
@@ -297,63 +291,6 @@ private fun LiquidGlassSearchBar(
             onDone = { onSubmit(queryState.text.toString()) },
         )
     }
-}
-
-@Composable
-private fun Modifier.liquidGlassContainer(
-    sky: Sky,
-    shape: RoundedCornerShape,
-    blurEnabled: Boolean,
-    surfaceContainer: Color,
-): Modifier = this
-    .clip(shape)
-    .liquidGlassBackground(
-        sky = sky,
-        shape = shape,
-        blurEnabled = blurEnabled,
-        surfaceContainer = surfaceContainer,
-    )
-    .border(
-        BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.42f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color.White.copy(alpha = 0.16f),
-                ),
-            ),
-        ),
-        shape = shape,
-    )
-
-@Composable
-private fun Modifier.liquidGlassBackground(
-    sky: Sky,
-    shape: RoundedCornerShape,
-    blurEnabled: Boolean,
-    surfaceContainer: Color,
-): Modifier = if (blurEnabled) {
-    // Cloudy uses RenderEffect on Android 12/13 and GPU shaders on newer versions.
-    // CPU blur is disabled so older versions use the predictable translucent fallback.
-    this.cloudy(
-        sky = sky,
-        radius = LiquidGlassNavigationDefaults.BlurRadius,
-        tint = surfaceContainer.copy(alpha = LiquidGlassNavigationDefaults.BlurredTintAlpha),
-        shape = shape,
-        cpuBlurEnabled = false,
-    )
-} else {
-    // Keep the same tint while a scroll temporarily pauses GPU backdrop blur.
-    val fallbackAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        LiquidGlassNavigationDefaults.BlurredTintAlpha
-    } else {
-        LiquidGlassNavigationDefaults.FallbackAlpha
-    }
-    this.background(
-        color = surfaceContainer.copy(alpha = fallbackAlpha),
-        shape = shape,
-    )
 }
 
 @Composable

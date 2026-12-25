@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.SystemBarStyle
@@ -13,10 +14,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +41,7 @@ import com.machiav3lli.fdroid.data.repository.InstallsRepository
 import com.machiav3lli.fdroid.data.repository.PrivacyRepository
 import com.machiav3lli.fdroid.data.repository.ProductsRepository
 import com.machiav3lli.fdroid.data.repository.RepositoriesRepository
+import com.machiav3lli.fdroid.ui.components.LocalLiquidGlassSky
 import com.machiav3lli.fdroid.ui.components.appsheet.ProductPreviewSheet
 import com.machiav3lli.fdroid.ui.compose.theme.AppTheme
 import com.machiav3lli.fdroid.ui.navigation.AppNavDisplay
@@ -60,6 +65,8 @@ import com.machiav3lli.fdroid.viewmodels.PrefsVM
 import com.machiav3lli.fdroid.viewmodels.ProductPreviewVM
 import com.machiav3lli.fdroid.viewmodels.RepoPageVM
 import com.machiav3lli.fdroid.viewmodels.SearchVM
+import com.skydoves.cloudy.rememberSky
+import com.skydoves.cloudy.sky
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -134,50 +141,64 @@ class NeoActivity : AppCompatActivity() {
             AppTheme(
                 darkTheme = isDarkTheme,
             ) {
-                val route = startRoute
-                when (route) {
-                    null -> {
-                        Scaffold(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            contentColor = MaterialTheme.colorScheme.onBackground,
-                        ) { paddingValues ->
-                            SplashPage(
-                                modifier = Modifier.padding(paddingValues),
+                val liquidGlassSky = rememberSky()
+                CompositionLocalProvider(LocalLiquidGlassSky provides liquidGlassSky) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    Modifier.sky(liquidGlassSky)
+                                } else Modifier
                             )
-                        }
-                    }
-
-                    else -> {
-                        BackHandler(navStack.size == 1) {
-                            moveTaskToBack(true)
-                        }
-
-                        Scaffold(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            contentColor = MaterialTheme.colorScheme.onBackground,
-                        ) {
-                            LaunchedEffect(key1 = navStack) {
-                                if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-                                    handleIntent(intent)
+                    ) {
+                        val route = startRoute
+                        when (route) {
+                            null -> {
+                                Scaffold(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    contentColor = MaterialTheme.colorScheme.onBackground,
+                                ) { paddingValues ->
+                                    SplashPage(
+                                        modifier = Modifier.padding(paddingValues),
+                                    )
                                 }
                             }
 
-                            AppNavDisplay(
-                                backStack = navStack,
-                                modifier = Modifier.imePadding(),
-                            )
+                            else -> {
+                                BackHandler(navStack.size == 1) {
+                                    moveTaskToBack(true)
+                                }
+
+                                Scaffold(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    contentColor = MaterialTheme.colorScheme.onBackground,
+                                ) {
+                                    LaunchedEffect(key1 = navStack) {
+                                        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+                                            handleIntent(intent)
+                                        }
+                                    }
+
+                                    AppNavDisplay(
+                                        backStack = navStack,
+                                        modifier = Modifier.imePadding(),
+                                    )
+                                }
+                            }
                         }
                     }
-                }
 
-                ProductPreviewSheet(
-                    preview = productPreview,
-                    onDismiss = productPreviewViewModel::dismiss,
-                    onOpen = { packageName ->
-                        productPreviewViewModel.dismiss()
-                        openProduct(packageName)
-                    },
-                )
+                    ProductPreviewSheet(
+                        sky = liquidGlassSky,
+                        preview = productPreview,
+                        onDismiss = productPreviewViewModel::dismiss,
+                        onOpen = { packageName ->
+                            productPreviewViewModel.dismiss()
+                            openProduct(packageName)
+                        },
+                    )
+                }
             }
         }
     }
